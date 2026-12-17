@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed `npm test` on Node 18/20 (quoted test glob required Node 21+;
+  CI was red on 18/20, green on 22) and set CI `fail-fast: false` so one
+  Node version failing no longer cancels the others.
+
 ## 0.1.0
 
 - Initial release.

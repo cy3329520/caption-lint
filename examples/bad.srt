@@ -1,0 +1,24 @@
+1
+00:00:00,000 --> 00:00:00,400
+Wait!
+
+2
+00:00:00,300 --> 00:00:02,000
+This sentence is far too long to read comfortably in the time it stays on screen here
+
+3
+00:00:02,020 --> 00:00:03,500
+这一句中文也挤得太满了观众根本来不及看完就已经消失不见了真的
+
+4
+00:00:03,600 --> 00:00:12,000
+This cue stays on screen
+for a very long time
+across three lines total.
+
+5
+00:00:12,100 --> 00:00:13,100
+
+6
+00:00:11,000 --> 00:00:13,500
+Out of order cue.

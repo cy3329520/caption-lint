@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>caption-lint demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 860px; padding: 0 1rem; line-height: 1.5; }
+  textarea { width: 100%; min-height: 220px; font-family: ui-monospace, monospace; font-size: 14px; }
+  select, button { font-size: 15px; padding: .35rem .7rem; }
+  .issue { border-left: 4px solid #d97706; padding: .4rem .8rem; margin: .5rem 0; background: #fff7ed; }
+  .issue.error { border-color: #dc2626; background: #fef2f2; }
+  .ok { border-left: 4px solid #16a34a; padding: .4rem .8rem; background: #f0fdf4; }
+  code { background: #f3f4f6; padding: 0 .3rem; border-radius: 3px; }
+  .muted { color: #6b7280; font-size: .9em; }
+</style>
+</head>
+<body>
+<h1>caption-lint demo</h1>
+<p>Paste SRT or WebVTT subtitles, pick a preset, see readability problems instantly.
+Everything runs locally in this page — no upload, works offline.</p>
+<p class="muted">Note: this demo inlines a simplified version of the same rules and preset
+values as the <code>caption-lint</code> CLI/library, which is the reference implementation.</p>
+
+<label>Preset
+  <select id="preset">
+    <option value="shorts">shorts (vertical short video)</option>
+    <option value="youtube" selected>youtube</option>
+    <option value="broadcast">broadcast</option>
+  </select>
+</label>
+<button id="sample" type="button">Load bad sample</button>
+<p><textarea id="input" spellcheck="false" placeholder="Paste subtitles here…"></textarea></p>
+<div id="out"></div>
+
+<script>
+"use strict";
+// Simplified inline port of caption-lint's parser + rules (same presets).
+const PRESETS = {
+  shorts:    { maxCps: 17, maxCpsCjk: 10, minDurationMs: 800,  maxDurationMs: 5000, minGapMs: 80,  maxLineWidth: 32, maxLines: 2 },
+  youtube:   { maxCps: 20, maxCpsCjk: 12, minDurationMs: 800,  maxDurationMs: 7000, minGapMs: 40,  maxLineWidth: 42, maxLines: 2 },
+  broadcast: { maxCps: 17, maxCpsCjk: 9,  minDurationMs: 1200, maxDurationMs: 6000, minGapMs: 120, maxLineWidth: 37, maxLines: 2 },
+};
+const CJK = /[\u1100-\u11FF\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60]/;
+const TIMING = /(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}(?::\d{2})?[.,]\d{1,3})/;
+
+function ts(v) {
+  const m = v.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})$/);
+  return (((+(m[1]||0))*60 + +m[2])*60 + +m[3])*1000 + +m[4].padEnd(3,"0");
+}
+function parse(input) {
+  const blocks = input.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split(/\n[ \t]*\n+/);
+  const cues = [];
+  for (const block of blocks) {
+    const lines = block.split("\n").filter((l,i,a)=> !(l.trim()==="" && (i===0||i===a.length-1)));
+    if (!lines.length || /^(WEBVTT|NOTE|STYLE|REGION)\b/.test(lines[0].trim())) {
+      if (lines.length && /^WEBVTT\b/.test(lines[0].trim())) lines.shift(); else continue;
+    }
+    const at = lines.findIndex(l => TIMING.test(l));
+    if (at === -1) continue;
+    const m = lines[at].match(TIMING);
+    const textLines = lines.slice(at+1);
+    cues.push({ index: cues.length+1, startMs: ts(m[1]), endMs: ts(m[2]),
+                text: textLines.join("\n"), lines: textLines });
+  }
+  return cues;
+}
+const strip = t => t.replace(/<[^>]*>/g,"");
+const width = t => [...strip(t)].reduce((w,c)=> w + (CJK.test(c)?2:1), 0);
+
+function lint(cues, o) {
+  const issues = [];
+  let prev;
+  for (const cue of cues) {
+    const dur = cue.endMs - cue.startMs;
+    const plain = strip(cue.text).trim();
+    const add = (rule, severity, message) => issues.push({rule, severity, cue: cue.index, message});
+    if (prev) {
+      if (cue.startMs < prev.startMs) add("non-monotonic","error","Starts before the previous cue's start.");
+      else if (cue.startMs < prev.endMs) add("overlap","error",`Overlaps previous cue by ${prev.endMs-cue.startMs}ms.`);
+      else if (cue.startMs - prev.endMs < o.minGapMs) add("gap-too-small","warning",`Only ${cue.startMs-prev.endMs}ms gap (min ${o.minGapMs}ms).`);
+    }
+    if (!plain) add("empty-cue","error","No visible text.");
+    if (dur <= 0) add("duration-too-short","error",`Duration is ${dur}ms.`);
+    else if (dur < o.minDurationMs) add("duration-too-short","warning",`Shown ${dur}ms, below ${o.minDurationMs}ms minimum (flash subtitle).`);
+    else if (dur > o.maxDurationMs) add("duration-too-long","warning",`Shown ${dur}ms, above ${o.maxDurationMs}ms maximum.`);
+    if (plain && dur > 0) {
+      const cjk = [...plain].filter(c=>CJK.test(c)).length;
+      const nonSpace = [...plain].filter(c=>!/\s/.test(c)).length;
+      const cjkDom = nonSpace && cjk/nonSpace > 0.3;
+      const rate = (cjkDom?cjk:nonSpace)/(dur/1000);
+      const limit = cjkDom?o.maxCpsCjk:o.maxCps;
+      if (rate > limit) add("cps-too-high", rate>limit*1.5?"error":"warning",
+        `Reading speed ${rate.toFixed(1)} ${cjkDom?"CJK chars":"chars"}/s, limit ${limit}/s.`);
+    }
+    const visible = cue.lines.filter(l=>strip(l).trim());
+    if (visible.length > o.maxLines) add("too-many-lines","warning",`${visible.length} lines, max ${o.maxLines}.`);
+    for (const line of cue.lines) {
+      const w = width(line);
+      if (w > o.maxLineWidth) add("line-too-long","warning",`Line width ${w}, max ${o.maxLineWidth}.`);
+    }
+    prev = cue;
+  }
+  return issues;
+}
+
+const input = document.getElementById("input");
+const preset = document.getElementById("preset");
+const out = document.getElementById("out");
+function run() {
+  const cues = parse(input.value);
+  if (!cues.length) { out.innerHTML = '<p class="muted">No cues found yet.</p>'; return; }
+  const issues = lint(cues, PRESETS[preset.value]);
+  out.innerHTML = issues.length
+    ? issues.map(i=>`<div class="issue ${i.severity}"><strong>cue #${i.cue}</strong> <code>${i.rule}</code> (${i.severity}): ${i.message}</div>`).join("")
+    : `<div class="ok">No issues found in ${cues.length} cue(s) with the ${preset.value} preset.</div>`;
+}
+input.addEventListener("input", run);
+preset.addEventListener("change", run);
+document.getElementById("sample").addEventListener("click", () => {
+  input.value = `1\n00:00:00,000 --> 00:00:00,400\nWait!\n\n2\n00:00:00,300 --> 00:00:02,000\nThis sentence is far too long to read comfortably in the time it stays on screen here\n\n3\n00:00:02,100 --> 00:00:03,500\n这一句中文也挤得太满了观众根本来不及看完就已经消失不见了真的\n`;
+  run();
+});
+run();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+name: Bug report
+description: Something caption-lint got wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal subtitle sample
+      description: A small .srt/.vtt snippet that reproduces the problem
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command you ran
+      placeholder: npx caption-lint file.srt --preset shorts
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true

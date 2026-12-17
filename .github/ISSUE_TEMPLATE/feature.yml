@@ -1,0 +1,17 @@
+name: Feature request
+description: A rule, preset or format caption-lint should support
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What subtitle problem are you hitting?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should caption-lint do?
+      description: If it is a new threshold or language default, link a source (style guide, platform guideline, study).
+    validations:
+      required: true

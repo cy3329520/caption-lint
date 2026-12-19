@@ -9,6 +9,7 @@ import {
   formatCaptions,
   displayWidth,
   detectFormat,
+  stripTags,
 } from "../dist/index.js";
 
 const rules = (issues) => issues.map((i) => i.rule);
@@ -163,4 +164,25 @@ test("CLI: exit codes, json format, stdin, fix", () => {
 
   const help = execFileSync("node", [cli, "--help"], { encoding: "utf-8" });
   assert.match(help, /caption-lint <file/);
+});
+
+test("character references are measured as the visible text they render as", () => {
+  // &amp; renders as one character, not five.
+  assert.equal(displayWidth("Tom &amp; Jerry"), 11);
+  // Single-pass decoding: &amp;lt; is the literal text "&lt;", and
+  // decoded angle brackets are text, not tags to strip.
+  assert.equal(stripTags("&lt;b&gt; &amp;lt; &#65; &#x42;"), "<b> &lt; A B");
+  // Unknown references are left untouched.
+  assert.equal(stripTags("&copy; &#xD800;"), "&copy; &#xD800;");
+
+  // A cue that only renders as a non-breaking space is empty.
+  const blank = parseCaptions("1\n00:00:00,000 --> 00:00:02,000\n&nbsp;\n");
+  assert.ok(rules(lintCaptions(blank)).includes("empty-cue"));
+
+  // Entity-heavy text must not trip the reading-speed limit on the
+  // reference syntax alone: visible text is "a & b & c" (5 non-space).
+  const entities = parseCaptions(
+    "1\n00:00:00,000 --> 00:00:01,000\na &amp; b &amp; c\n",
+  );
+  assert.ok(!rules(lintCaptions(entities)).includes("cps-too-high"));
 });

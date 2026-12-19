@@ -224,8 +224,42 @@ export function parseCaptions(input: string, format?: CaptionFormat): Cue[] {
 const CJK_RE =
   /[\u1100-\u11FF\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\u{20000}-\u{2FA1F}]/u;
 
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00A0",
+};
+
+/**
+ * Visible text of a cue: inline tags removed and HTML/WebVTT character
+ * references decoded, so reading-speed and line-width metrics measure
+ * what viewers actually see ("Tom &amp; Jerry" is 11 characters, not 15;
+ * a cue containing only "&nbsp;" is empty). Decoding is a single pass,
+ * so "&amp;lt;" stays the literal text "&lt;". Unknown references are
+ * left as-is.
+ */
 export function stripTags(text: string): string {
-  return text.replace(/<[^>]*>/g, "").replace(/\{\\[^}]*\}/g, "");
+  return text
+    .replace(/<[^>]*>/g, "")
+    .replace(/\{\\[^}]*\}/g, "")
+    .replace(
+      /&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp);/g,
+      (whole, body: string) => {
+        if (!body.startsWith("#")) return NAMED_ENTITIES[body] ?? whole;
+        const codePoint =
+          body[1] === "x"
+            ? Number.parseInt(body.slice(2), 16)
+            : Number.parseInt(body.slice(1), 10);
+        const valid =
+          codePoint > 0 &&
+          codePoint <= 0x10ffff &&
+          !(codePoint >= 0xd800 && codePoint <= 0xdfff);
+        return valid ? String.fromCodePoint(codePoint) : whole;
+      },
+    );
 }
 
 /** Display width estimate: CJK / fullwidth characters count as 2. */

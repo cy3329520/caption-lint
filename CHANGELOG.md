@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Reading-speed, line-width and empty-cue checks now measure the visible
+  text: HTML/WebVTT character references (`&amp;`, `&lt;`, `&nbsp;`,
+  numeric references, ...) are decoded before measuring, so
+  "Tom &amp; Jerry" counts as 11 characters instead of 15 and a cue
+  containing only `&nbsp;` is reported as empty.
 - Fixed `npm test` on Node 18/20 (quoted test glob required Node 21+;
   CI was red on 18/20, green on 22) and set CI `fail-fast: false` so one
   Node version failing no longer cancels the others.

@@ -10,6 +10,7 @@ import {
   displayWidth,
   detectFormat,
   stripTags,
+  parseTimestamp,
 } from "../dist/index.js";
 
 const rules = (issues) => issues.map((i) => i.rule);
@@ -185,4 +186,15 @@ test("character references are measured as the visible text they render as", () 
     "1\n00:00:00,000 --> 00:00:01,000\na &amp; b &amp; c\n",
   );
   assert.ok(!rules(lintCaptions(entities)).includes("cps-too-high"));
+});
+
+test("timestamps with out-of-range seconds/minutes are rejected, not normalized", () => {
+  assert.throws(() => parseTimestamp("00:00:99,000"), /Invalid timestamp/);
+  assert.throws(() => parseTimestamp("01:75:00.000"), /Invalid timestamp/);
+  assert.throws(
+    () => parseCaptions("1\n00:00:60,000 --> 00:01:02,000\nHi\n"),
+    /Invalid timestamp/,
+  );
+  // Bare MM:SS.mmm may exceed 59 minutes in long-form WebVTT.
+  assert.equal(parseTimestamp("75:00.500"), 75 * 60_000 + 500);
 });

@@ -141,6 +141,13 @@ export function parseTimestamp(value: string): number {
   const hours = m[1] ? Number(m[1]) : 0;
   const minutes = Number(m[2]);
   const seconds = Number(m[3]);
+  // Seconds are always 00-59, and minutes are 00-59 when hours are
+  // present (a bare MM:SS.mmm may legitimately exceed 59 minutes).
+  // Without this, "00:00:99,000" silently normalized to 1:39 instead
+  // of surfacing as the authoring error it is.
+  if (seconds > 59 || (m[1] && minutes > 59)) {
+    throw new Error(`Invalid timestamp: ${value}`);
+  }
   const millis = Number(m[4].padEnd(3, "0"));
   return ((hours * 60 + minutes) * 60 + seconds) * 1000 + millis;
 }

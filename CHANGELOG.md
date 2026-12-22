@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Timestamps with out-of-range components (`00:00:99,000`, `01:75:00.000`)
+  now throw `Invalid timestamp` instead of silently normalizing to a
+  different time; bare `MM:SS.mmm` over 59 minutes stays valid.
+
 - Reading-speed, line-width and empty-cue checks now measure the visible
   text: HTML/WebVTT character references (`&amp;`, `&lt;`, `&nbsp;`,
   numeric references, ...) are decoded before measuring, so

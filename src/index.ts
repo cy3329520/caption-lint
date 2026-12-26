@@ -269,11 +269,33 @@ export function stripTags(text: string): string {
     );
 }
 
-/** Display width estimate: CJK / fullwidth characters count as 2. */
+const ZERO_WIDTH_RE = /[\p{Mn}\p{Me}\p{Emoji_Modifier}\u200B-\u200F\uFE00-\uFE0F\uFEFF]/u;
+const EMOJI_RE = /\p{Extended_Pictographic}/u;
+
+/**
+ * Display width estimate: CJK / fullwidth characters and emoji count
+ * as 2; combining marks, variation selectors and zero-width joiners
+ * count as 0, and a ZWJ emoji sequence (e.g. a family glyph) renders
+ * as one glyph, so only its first component is counted. Without
+ * this, "cafe\u0301" measured 5 and a family emoji measured 8+,
+ * tripping line-too-long on lines that fit fine on screen.
+ */
 export function displayWidth(text: string): number {
   let width = 0;
+  let afterZwj = false;
   for (const ch of stripTags(text)) {
-    width += CJK_RE.test(ch) ? 2 : 1;
+    if (ch === "\u200D") {
+      afterZwj = true;
+      continue;
+    }
+    if (ZERO_WIDTH_RE.test(ch)) continue;
+    if (afterZwj) {
+      // Joined into the previous glyph; skin-tone modifiers and any
+      // further components add no width of their own.
+      afterZwj = false;
+      continue;
+    }
+    width += CJK_RE.test(ch) || EMOJI_RE.test(ch) ? 2 : 1;
   }
   return width;
 }

@@ -198,3 +198,11 @@ test("timestamps with out-of-range seconds/minutes are rejected, not normalized"
   // Bare MM:SS.mmm may exceed 59 minutes in long-form WebVTT.
   assert.equal(parseTimestamp("75:00.500"), 75 * 60_000 + 500);
 });
+
+test("display width ignores combining marks and counts emoji sequences once", () => {
+  assert.equal(displayWidth("cafe\u0301"), 4); // e + combining acute = one glyph
+  assert.equal(displayWidth("你好ab"), 6); // CJK still double width
+  assert.equal(displayWidth("👋🏽 hi"), 5); // emoji + skin tone = one double-width glyph
+  assert.equal(displayWidth("👨‍👩‍👧 family"), 9); // ZWJ sequence renders as one glyph
+  assert.equal(displayWidth("a\u200Bb"), 2); // zero-width space adds nothing
+});
